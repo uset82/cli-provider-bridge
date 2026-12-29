@@ -102,9 +102,9 @@ function toOpenAIUsage(usage) {
   return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: total };
 }
 
-function sseChunk(model, delta, finishReason = null) {
+function sseChunk(id, model, delta, finishReason = null) {
   return `data: ${JSON.stringify({
-    id: `chatcmpl-${randomUUID()}`,
+    id,
     object: "chat.completion.chunk",
     created: Math.floor(Date.now() / 1000),
     model,
@@ -112,9 +112,9 @@ function sseChunk(model, delta, finishReason = null) {
   })}\n\n`;
 }
 
-function sseUsage(model, usage) {
+function sseUsage(id, model, usage) {
   return `data: ${JSON.stringify({
-    id: `chatcmpl-${randomUUID()}`,
+    id,
     object: "chat.completion.chunk",
     created: Math.floor(Date.now() / 1000),
     model,
@@ -141,6 +141,14 @@ async function readBody(req) {
  */
 export function createBridgeServer(options) {
   const { backends = [], port = DEFAULT_PORT, host = "127.0.0.1", cwd = process.cwd(), log = () => {} } = options ?? {};
+  // probing spawns the CLIs (`grok whoami`, `agy models`), so /health caches results briefly.
+  let probeCache;
+  const probes = async () => {
+    if (probeCache && Date.now() - probeCache.at < 30_000) return probeCache.value;
+    const value = await probeAll(backends);
+    probeCache = { at: Date.now(), value };
+    return value;
+  };
 
   return http.createServer(async (req, res) => {
     try {
@@ -148,7 +156,7 @@ export function createBridgeServer(options) {
       const pathname = url.pathname.replace(/\/+$/, "") || "/";
 
       if (req.method === "GET" && pathname === "/health") {
-        const services = await probeAll(backends);
+        const services = await probes();
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true, bridge: "cli-provider-bridge", version: VERSION, backends: services }));
         return;
@@ -238,6 +246,8 @@ export function createBridgeServer(options) {
         "cache-control": "no-cache",
         connection: "keep-alive",
       });
+      // One completion id for the whole stream (OpenAI keeps a single id across chunks).
+      const completionId = `chatcmpl-${randomUUID()}`;
       let wrote = false;
       try {
         const result = await backend.run({
@@ -248,15 +258,15 @@ export function createBridgeServer(options) {
           onDelta: (chunk) => {
             if (typeof chunk === "string" && chunk.length > 0 && !res.writableEnded) {
               wrote = true;
-              res.write(sseChunk(model, { content: chunk }));
+              res.write(sseChunk(completionId, model, { content: chunk }));
             }
           },
         });
         // Backends that cannot stream return the whole text; send it as one delta.
-        if (!wrote && result?.text) res.write(sseChunk(model, { content: String(result.text) }));
-        res.write(sseChunk(model, {}, "stop"));
+        if (!wrote && result?.text) res.write(sseChunk(completionId, model, { content: String(result.text) }));
+        res.write(sseChunk(completionId, model, {}, "stop"));
         const usage = toOpenAIUsage(result?.usage);
-        if (usage) res.write(sseUsage(model, usage));
+        if (usage) res.write(sseUsage(completionId, model, usage));
         res.write("data: [DONE]\n\n");
         res.end();
       } catch (error) {

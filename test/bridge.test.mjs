@@ -96,6 +96,7 @@ test("POST chat/completions stream emits delta chunks, usage chunk and [DONE]", 
     const events = text.split("\n\n").filter(Boolean).map((e) => e.replace(/^data: /, ""));
     assert.equal(events.at(-1), "[DONE]");
     const chunks = events.slice(0, -1).map((e) => JSON.parse(e));
+    assert.equal(new Set(chunks.map((c) => c.id)).size, 1, "one completion id across all chunks");
     const textDeltas = chunks.map((c) => c.choices?.[0]?.delta?.content).filter(Boolean);
     assert.deepEqual(textDeltas, ["hel", "lo"]);
     const usageChunk = chunks.find((c) => c.usage);

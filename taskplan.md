@@ -16,10 +16,13 @@ as models with **no API keys**.
   non-stream `{text, usage}`; stream `{type:"text",data}`→`onDelta`, `{type:"end"}`→stop;
   `models()` from `grok models`; `probe()` from `grok whoami`; clear not-signed-in error.
   Done: unit tests pass with a fake CLI; live `run({model:"grok-4.7"})` returns text.
-- [x] **A1 · antigravity** — `scripts/backends/agy.mjs` + `test/agy.test.mjs` (implemented by zcode; antigravity lane had not picked up).
+- [x] **A1 · antigravity** — `scripts/backends/agy.mjs` + `test/agy.test.mjs` (implemented by zcode; then reviewed/fixed by antigravity: `--model` pass-through, AbortSignal, strict parseModels, tolerant parsing; delivery b9e9e58 **accepted + integrated**; 31 tests pass; live `gemini-4-neon-high` with `--model` OK).
   `agy -p <prompt> --output-format json|stream-json`; map `response` + `usage`;
   stream-json probed: `step_update.text_delta` + `result.result.{response,usage}`.
   Done: unit tests pass; live `gemini-4-neon-high` non-stream + stream return text.
+- [x] **W1 · workbuddy** — `docs/verification-w1.md` (delivery c9eee5a **accepted + integrated**):
+  24/24 tests, live bridge smoke (grok + agy non-stream/stream), MCP stdio, provider_config 59+23 models.
+  Lead applied its findings in bridge.mjs: one `chatcmpl` id per stream + 30 s `/health` probe cache.
 - [x] **O1 · opencode** — `scripts/backends/registry.mjs` + `scripts/backends/generic.mjs` + `test/backends.test.mjs`
   (implemented by zcode; opencode lane had not picked up).
   Config-driven generic adapter (`scripts/backends/backends.json`, empty by default) for
@@ -44,10 +47,12 @@ as models with **no API keys**.
 
 ## Delegator state (2026-12-29)
 - Hub: http://127.0.0.1:4141 (project cli-provider-bridge, repo `C:\Users\carlos\.zcode\plugins\cli-provider-bridge`, lead zcode).
-- Assignments issued: G1→grok, A1→antigravity, O1→opencode, V1→vsc (`delegator receipts`).
-- grok / antigravity / opencode / vsc had not connected to the hub yet; zcode implemented
-  G1/A1/O1 in parallel and marked them done. Reviewer V1 still open.
+- Team: zcode (lead), grok, antigravity, opencode, vsc (reviewer), workbuddy.
+- Working: grok (G1), vsc (V1). Delivered + accepted + integrated: antigravity A1 (b9e9e58), workbuddy W1 (c9eee5a / 76c96c1 merge).
+- opencode (O1): assigned, not connected yet.
+- Review worktrees: `../wt-review-w1`, `../wt-review-a1`, integration `../wt-integrate` (main).
 - Local dev origin: `../cli-provider-bridge-origin.git` (bare) — `git push origin main`.
+- Lead fix after W1: `scripts/bridge.mjs` single completion id per stream + `/health` probe cache (30 s).
 
 ## Rules
 - Disjoint lanes only; shared files belong to zcode (lead). One task per delivery;
