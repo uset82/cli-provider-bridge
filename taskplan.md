@@ -11,7 +11,7 @@ as models with **no API keys**.
 - [x] **Z1 · zcode** — Repo scaffold: `package.json`, `agents.manifest.json`, `.zcode-plugin/plugin.json`,
   `.mcp.json`, `scripts/backends/contract.md`, `marketplace.json`, board + claims.
   Done: files exist, JSON parses, lanes disjoint (`delegator doctor`).
-- [x] **G1 · grok** — `scripts/backends/grok.mjs` + `test/grok.test.mjs` (implemented by zcode; grok lane had not picked up).
+- [x] **G1 · grok** — `scripts/backends/grok.mjs` + `test/grok.test.mjs` (zcode; then grok reviewed/fixed: real error surfacing, signed-out + abort handling, stream error events, 27 tests; delivery d8722b5 **accepted + integrated**).
   `grok -p <prompt> -m <model> --cwd <cwd> --always-approve --output-format json|streaming-json`;
   non-stream `{text, usage}`; stream `{type:"text",data}`→`onDelta`, `{type:"end"}`→stop;
   `models()` from `grok models`; `probe()` from `grok whoami`; clear not-signed-in error.
@@ -23,15 +23,13 @@ as models with **no API keys**.
 - [x] **W1 · workbuddy** — `docs/verification-w1.md` (delivery c9eee5a **accepted + integrated**):
   24/24 tests, live bridge smoke (grok + agy non-stream/stream), MCP stdio, provider_config 59+23 models.
   Lead applied its findings in bridge.mjs: one `chatcmpl` id per stream + 30 s `/health` probe cache.
-- [x] **O1 · opencode** — `scripts/backends/registry.mjs` + `scripts/backends/generic.mjs` + `test/backends.test.mjs`
-  (implemented by zcode; opencode lane had not picked up).
-  Config-driven generic adapter (`scripts/backends/backends.json`, empty by default) for
-  additional headless CLIs; `registry.createBackends()` returns adapters; grok/agy stay built-in.
-  Done: tests with fake CLIs; registry skips bad entries; default backends untouched.
-- [ ] **V1 · vsc** — Independent cross-review: adapters vs the wire contract in
-  `scripts/backends/contract.md`, ZCode SSE/usage shapes (see `openai-compatible-stream-usage-wire.test.ts`
-  in the ZCode repo), run `node --test`, report findings. Reviewer owns no files.
-  Status: assigned (V1) in the delegator hub (127.0.0.1:4141); vsc has not connected yet.
+- [x] **O1 · opencode** — `scripts/backends/registry.mjs` + `scripts/backends/generic.mjs` + `scripts/backends/backends.json` + `test/backends.test.mjs` (delivery 754ba52 **accepted + integrated**, 46 tests/18 backends tests):
+  generic adapter supports .cmd shims, JSON/NDJSON/plain output, probeMatch/probeReject, abort/timeout, `{prompt}/{model}/{cwd}`;
+  `backends.json` specs for claude, codex, cursor-agent, kiro-cli, qwen, kilo; built-in ids reserved.
+  Live probes on machine: claude/codex/qwen/kilo signedIn=true; kiro-cli/cursor-agent false.
+- [x] **V1 · vsc** — Independent cross-review of main 2eeef3f (delivery **accepted**): both blocking findings resolved —
+  agy `--model` pass-through fixed in A1 b9e9e58; bridge abort re-wired to `res.on("close")` + abort unit test (lead, 0ae286f).
+  Non-blocking also done: single `chatcmpl` id per stream, `/health` probe cache (30 s). Reviewer owns no files.
 - [x] **Z2 · zcode** — `scripts/bridge.mjs`: HTTP bridge `127.0.0.1:<port>` (`/health`,
   `/<backend>/v1/models`, `/<backend>/v1/chat/completions`; path prefix picks backend; SSE
   deltas + usage chunk + `[DONE]`; abort kills child; OpenAI-style errors; port-in-use probe)
@@ -48,11 +46,12 @@ as models with **no API keys**.
 ## Delegator state (2026-12-29)
 - Hub: http://127.0.0.1:4141 (project cli-provider-bridge, repo `C:\Users\carlos\.zcode\plugins\cli-provider-bridge`, lead zcode).
 - Team: zcode (lead), grok, antigravity, opencode, vsc (reviewer), workbuddy.
-- Working: grok (G1), vsc (V1). Delivered + accepted + integrated: antigravity A1 (b9e9e58), workbuddy W1 (c9eee5a / 76c96c1 merge).
-- opencode (O1): assigned, not connected yet.
-- Review worktrees: `../wt-review-w1`, `../wt-review-a1`, integration `../wt-integrate` (main).
+- Delivered + accepted + integrated: A1 antigravity (b9e9e58), W1 workbuddy (c9eee5a), G1 grok (d8722b5), O1 opencode (754ba52). V1 vsc review accepted.
+- Main: 05a382b (Merge feat/opencode) — 50 tests pass.
+- Review worktrees: `../wt-review-w1`, `../wt-review-a1`, `../wt-review-g1`, `../wt-review-o1`, integration `../wt-integrate` (main).
 - Local dev origin: `../cli-provider-bridge-origin.git` (bare) — `git push origin main`.
-- Lead fix after W1: `scripts/bridge.mjs` single completion id per stream + `/health` probe cache (30 s).
+- Lead fixes after reviews: bridge single completion id per stream, `/health` probe cache (30 s), abort on `res.close` + unit test.
+- Workbuddy W1 report correction (modelConfigRules not empty — 82 providerModelRules) requested by vsc; pending.
 
 ## Rules
 - Disjoint lanes only; shared files belong to zcode (lead). One task per delivery;
