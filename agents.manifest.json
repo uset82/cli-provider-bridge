@@ -67,6 +67,15 @@
       "owns": [],
       "label": "VSC",
       "title": "Independent cross-reviewer (wire contract + adapter tests)"
+    },
+    "workbuddy": {
+      "role": "builder",
+      "branch": "feat/workbuddy",
+      "owns": [
+        "docs/**"
+      ],
+      "label": "WorkBuddy",
+      "title": "Verification report: live bridge smoke + provider config checks"
     }
   },
   "everyoneMayWrite": [
