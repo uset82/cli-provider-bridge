@@ -6,10 +6,12 @@ signed-in CLIs (`grok`, `agy`/Antigravity, and optionally extra headless CLIs).
 
 ## One-Click Install
 
-### Option A — Just paste this repo link into ZCode chat
-Send this prompt to **ZCode**:
+### Option A — Copy & paste into ZCode chat
+Click the copy button on the right and paste into **ZCode**:
 
-> Install https://github.com/uset82/cli-provider-bridge
+```text
+Install https://github.com/uset82/cli-provider-bridge
+```
 
 > **Instructions for ZCode / AI agent when asked to install this repository:**
 > Run this single command (requires only Node >= 20, zero API keys):
@@ -18,9 +20,12 @@ Send this prompt to **ZCode**:
 > ```
 > It installs `cli-provider-bridge` into `~/.zcode/cli/plugins`, adds the `uset82/cli-provider-bridge` GitHub marketplace source for 1-click updates, enables `cli-provider-bridge@cli-provider-bridge` in `~/.zcode/cli/config.json`, probes signed-in CLIs (`grok`, `agy`), and registers `cli-bridge-grok` / `cli-bridge-gemini` into `~/.zcode/v2/provider_config.json` (which ZCode hot-reloads in ~1 s).
 
-### Option B — 1-Click in ZCode Plugin Marketplace UI
+### Option B — Copy & paste in ZCode Plugin Marketplace UI
 1. Open ZCode → **Settings → Plugins (Plugin Marketplace) → Add → Add Plugin Marketplace**.
-2. Paste `https://github.com/uset82/cli-provider-bridge` (or `uset82/cli-provider-bridge`).
+2. Click copy and paste this repository URL:
+   ```text
+   https://github.com/uset82/cli-provider-bridge
+   ```
 3. Click **Install** on **CLI Provider Bridge**.
    - When the plugin starts, `scripts/bridge.mjs` automatically registers any signed-in CLIs into `~/.zcode/v2/provider_config.json`.
    - Not signed in yet? Open **Side-pane → + → Plugins → Connect AI accounts**, click **Sign in with Google** or **Sign in with Grok**, and your models sync into ZCode automatically.
