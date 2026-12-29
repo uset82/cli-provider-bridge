@@ -1,0 +1,17 @@
+{
+  "name": "cli-provider-bridge",
+  "version": "0.1.0",
+  "description": "Local OpenAI-compatible bridge that lets ZCode use signed-in agent CLIs (Grok, Antigravity/Gemini, ...) as models without API keys.",
+  "author": {
+    "name": "Carlos Carpio"
+  },
+  "mcpServers": "./.mcp.json",
+  "userConfig": {
+    "port": {
+      "type": "number",
+      "title": "Bridge port",
+      "description": "Local HTTP port for the OpenAI-compatible bridge (default 21434).",
+      "default": 21434
+    }
+  }
+}

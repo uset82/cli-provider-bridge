@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "project": "cli-provider-bridge",
+  "defaultBranch": "main",
+  "worktreeRoot": "..",
+  "shared": {
+    "owner": "zcode",
+    "reason": "Shared files every lane reads: manifest, package metadata, docs, board.",
+    "paths": [
+      "package.json",
+      "agents.manifest.json",
+      ".zcode-plugin/**",
+      ".mcp.json",
+      "README.md",
+      "taskplan.md",
+      "claims/zcode.md",
+      ".gitignore"
+    ]
+  },
+  "agents": {
+    "zcode": {
+      "role": "lead",
+      "branch": "feat/zcode",
+      "owns": [
+        "scripts/bridge.mjs",
+        "scripts/register-provider.mjs",
+        "scripts/backends/contract.md",
+        "test/bridge.test.mjs",
+        "test/register.test.mjs"
+      ],
+      "title": "ZCode — lead, integrator, bridge server + provider registration"
+    },
+    "grok": {
+      "role": "builder",
+      "branch": "feat/grok",
+      "owns": [
+        "scripts/backends/grok.mjs",
+        "test/grok.test.mjs"
+      ],
+      "label": "Grok",
+      "title": "Grok CLI backend adapter (headless grok -p)"
+    },
+    "antigravity": {
+      "role": "builder",
+      "branch": "feat/antigravity",
+      "owns": [
+        "scripts/backends/agy.mjs",
+        "test/agy.test.mjs"
+      ],
+      "label": "Antigravity",
+      "title": "Antigravity (agy) CLI backend adapter for Gemini models"
+    },
+    "opencode": {
+      "role": "builder",
+      "branch": "feat/opencode",
+      "owns": [
+        "scripts/backends/registry.mjs",
+        "scripts/backends/generic.mjs",
+        "test/backends.test.mjs"
+      ],
+      "label": "OpenCode",
+      "title": "Backend registry + generic CLI adapter (claude, codex, cursor-agent, kiro-cli, qwen, kilo)"
+    },
+    "vsc": {
+      "role": "reviewer",
+      "branch": "feat/vsc",
+      "owns": [],
+      "label": "VSC",
+      "title": "Independent cross-reviewer (wire contract + adapter tests)"
+    }
+  },
+  "everyoneMayWrite": [
+    "claims/${agent}.md"
+  ],
+  "checks": {
+    "verify": "node --test test/*.test.mjs",
+    "staleAfterHours": 12
+  },
+  "leadership": {
+    "lead": "zcode",
+    "backup": "",
+    "reviewer": "vsc"
+  }
+}
