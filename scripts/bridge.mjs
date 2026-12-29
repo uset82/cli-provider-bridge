@@ -207,7 +207,7 @@ export function createBridgeServer(options) {
         errorJson(res, 400, "Missing model");
         return;
       }
-      const prompt = messagesToPrompt(body.messages);
+      const prompt = messagesToPrompt(body.messages).replace(/\0/g, " ");
       if (!prompt) {
         errorJson(res, 400, "Missing messages");
         return;
@@ -238,6 +238,7 @@ export function createBridgeServer(options) {
             }),
           );
         } catch (error) {
+          log(`chat error ${backend.id}/${model}: ${String(error?.message ?? error).slice(0, 300)}`);
           errorJson(res, 502, String(error?.message ?? error), "backend_error");
         }
         return;
@@ -272,6 +273,7 @@ export function createBridgeServer(options) {
         res.write("data: [DONE]\n\n");
         res.end();
       } catch (error) {
+        log(`chat error ${backend.id}/${model}: ${String(error?.message ?? error).slice(0, 300)}`);
         if (!res.writableEnded) {
           res.write(`data: ${JSON.stringify({ error: { message: String(error?.message ?? error), type: "backend_error" } })}\n\n`);
           res.write("data: [DONE]\n\n");

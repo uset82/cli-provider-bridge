@@ -62,7 +62,7 @@ function tryParseJson(stdout) {
   }
 }
 
-function runCli(args, { cwd, signal, timeoutMs = 60_000 } = {}) {
+function runCli(args, { cwd, signal, timeoutMs = 60_000, input } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(createAbortError(signal));
@@ -75,11 +75,15 @@ function runCli(args, { cwd, signal, timeoutMs = 60_000 } = {}) {
         cwd: cwd || undefined,
         env: process.env,
         windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       });
     } catch (error) {
       reject(error);
       return;
+    }
+    if (input !== undefined) {
+      child.stdin.on("error", () => {});
+      child.stdin.end(String(input));
     }
     let stdout = "";
     let stderr = "";
@@ -169,13 +173,17 @@ async function models() {
 async function run({ prompt, model, cwd, signal, onDelta }) {
   if (signal?.aborted) throw createAbortError(signal);
   const streaming = typeof onDelta === "function";
-  const args = ["-p", prompt, "--output-format", streaming ? "stream-json" : "json"];
+  // Read the prompt from stdin (`--input-format text`): ZCode sends full conversation
+  // history, far beyond the Windows ~32K argv limit, and it may contain null bytes
+  // that spawn() rejects in argv.
+  const args = ["--input-format", "text", "--output-format", streaming ? "stream-json" : "json"];
   if (typeof model === "string" && model.trim().length > 0) {
     args.push("--model", model.trim());
   }
+  const stdinPrompt = String(prompt ?? "").replace(/\0/g, " ");
 
   if (!streaming) {
-    const result = await runCli(args, { cwd, signal, timeoutMs: 15 * 60_000 });
+    const result = await runCli(args, { cwd, signal, timeoutMs: 15 * 60_000, input: stdinPrompt });
     if (result.aborted || signal?.aborted) throw createAbortError(signal);
     if (result.timedOut) throw new Error("agy CLI timed out");
     const data = tryParseJson(result.stdout);
@@ -210,12 +218,14 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
         cwd: cwd || undefined,
         env: process.env,
         windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {
       reject(error);
       return;
     }
+    child.stdin.on("error", () => {});
+    child.stdin.end(stdinPrompt);
     let buffer = "";
     let streamed = "";
     let lastUsage;

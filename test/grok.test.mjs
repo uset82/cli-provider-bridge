@@ -19,7 +19,7 @@ if (has("models")) {
   console.log("  - default\\n  * grok-4.7 (default)\\n  - grok-4.6\\n  - composer-2.5");
   process.exit(0);
 }
-const prompt = after("-p");
+const prompt = (await import("node:fs")).readFileSync(0, "utf8");
 if (prompt.includes("SLEEP")) {
   setTimeout(() => {}, 30_000);
 } else if (prompt.includes("FAIL")) {

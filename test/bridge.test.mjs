@@ -180,3 +180,35 @@ test("client abort aborts the backend run", async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("null bytes in messages are stripped before the backend sees the prompt", async () => {
+  let seen = "";
+  const spyBackend = {
+    id: "spy",
+    async probe() {
+      return { signedIn: true };
+    },
+    async models() {
+      return [];
+    },
+    async run({ prompt }) {
+      seen = prompt;
+      return { text: "ok" };
+    },
+  };
+  const server = createBridgeServer({ backends: [spyBackend], port: 0, cwd: process.cwd() });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/spy/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "a\u0000b" }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(seen.includes("\u0000"), false);
+    assert.equal(seen, "a b");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

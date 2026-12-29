@@ -29,7 +29,7 @@ if (has("models")) {
   process.exit(0);
 }
 
-const prompt = after("-p");
+const prompt = (await import("node:fs")).readFileSync(0, "utf8");
 const model = after("--model");
 const format = after("--output-format");
 

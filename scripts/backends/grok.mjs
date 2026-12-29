@@ -15,7 +15,7 @@ function command(extraArgs) {
   return { cmd: bin, args: fake ? [fake, ...extraArgs] : extraArgs };
 }
 
-function runCli(args, { cwd, signal, timeoutMs = 60_000 } = {}) {
+function runCli(args, { cwd, signal, timeoutMs = 60_000, input } = {}) {
   return new Promise((resolve, reject) => {
     const { cmd, args: fullArgs } = command(args);
     let child;
@@ -24,11 +24,15 @@ function runCli(args, { cwd, signal, timeoutMs = 60_000 } = {}) {
         cwd: cwd || undefined,
         env: process.env,
         windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       });
     } catch (error) {
       reject(error);
       return;
+    }
+    if (input !== undefined) {
+      child.stdin.on("error", () => {});
+      child.stdin.end(String(input));
     }
     let stdout = "";
     let stderr = "";
@@ -102,9 +106,12 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
   }
 
   const streaming = typeof onDelta === "function";
+  // The prompt goes through stdin (`grok -p` with no prompt arg reads stdin): ZCode
+  // sends its whole conversation (can exceed the Windows ~32K argv limit) and the
+  // text may contain null bytes, which spawn() rejects in argv.
+  const stdinPrompt = String(prompt ?? "").replace(/\0/g, " ");
   const args = [
     "-p",
-    prompt,
     "-m",
     model,
     "--cwd",
@@ -115,7 +122,7 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
   ];
 
   if (!streaming) {
-    const result = await runCli(args, { cwd, signal, timeoutMs: 15 * 60_000 });
+    const result = await runCli(args, { cwd, signal, timeoutMs: 15 * 60_000, input: stdinPrompt });
     if (signal?.aborted) throw new Error("grok CLI aborted");
     if (result.timedOut) throw new Error("grok CLI timed out");
     const data = parseJson(result.stdout);
@@ -136,12 +143,14 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
         cwd: cwd || undefined,
         env: process.env,
         windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
       });
     } catch (error) {
       reject(error);
       return;
     }
+    child.stdin.on("error", () => {});
+    child.stdin.end(stdinPrompt);
     let buffer = "";
     let text = "";
     let usage;
