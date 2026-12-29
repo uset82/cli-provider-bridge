@@ -56,3 +56,12 @@ as models with **no API keys**.
 ## Rules
 - Disjoint lanes only; shared files belong to zcode (lead). One task per delivery;
   lead reviews + integrates serially. Claims go in `claims/<agent>.md`.
+
+## Incident 2026-12-29 ~20:21 — first live ZCode call failed
+- `cli-bridge-gemini/gemini-4-neon-high` request failed: ZCode sends the full session as one
+  prompt (1.25M chars, 1649 messages, contains NUL bytes) → Node spawn rejected argv
+  (`must be a string without null bytes`) and Windows argv limit (~32K).
+- Fix (eccd20e): bridge strips NUL from prompt + logs backend errors; grok (`grok -p` →
+  prompt from stdin) and agy (`--input-format text` → prompt from stdin) send prompt on stdin.
+- Verified by replaying the exact failed ZCode body: agy 200 (79,590/2,187/81,777, 17s),
+  grok 200 (72,256/3,121/271,729, 14s); 51 tests pass.
