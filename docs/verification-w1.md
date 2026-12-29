@@ -17,11 +17,17 @@ bridge 6, grok 5, register 4).
 
 ## 2. Live bridge
 
-Started the bridge standalone (background) and exercised it with curl:
+Launched the bridge standalone:
 
 ```bash
 node scripts/bridge.mjs --no-mcp --port=21434
 ```
+
+Note: this launcher exited immediately with `port 21434 already served by
+another bridge — reusing it` — an existing bridge process was already listening
+on 21434 and served all requests below. That process stopped some time after
+the smoke run; port 21434 is not listening by default, so start the bridge
+before using the `cli-bridge-*` models.
 
 ### GET /health
 
@@ -148,10 +154,11 @@ is empty.
    startup. Fine for the MCP tool and manual checks; a UI health poll with a
    short timeout could time out. Not blocking.
 4. **Operational — bridge must be running.** `provider_config.json` points at
-   `127.0.0.1:21434`; nothing listens there until the plugin MCP starts
-   `bridge.mjs` or it is launched manually. During this verification I started
-   it with `node scripts/bridge.mjs --no-mcp --port=21434`. If ZCode shows a
-   connection error for `cli-bridge-*` models, check the port first.
+   `127.0.0.1:21434`; nothing listens there by default. During this verification
+   a bridge instance was already listening on 21434 (my launcher reused it and
+   exited). It later stopped; check the port before running live checks. If
+   ZCode shows a connection error for `cli-bridge-*` models, start
+   `node scripts/bridge.mjs --no-mcp --port=21434` or the plugin MCP first.
 5. **Team/process note.** The main working tree (`plugins/cli-provider-bridge`)
    had been switched to `feat/grok` by another lane while I verified. I did not
    touch it: W1 was committed from a separate worktree on `feat/workbuddy`.
