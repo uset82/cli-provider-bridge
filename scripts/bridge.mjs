@@ -15,15 +15,17 @@
  * http://127.0.0.1:<port>/<backend>/v1 — no API keys, uses the CLI's sign-in.
  */
 import http from "node:http";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const VERSION = "0.1.0";
 const DEFAULT_PORT = 21434;
 const USAGE_KEYS = ["prompt_tokens", "completion_tokens", "total_tokens"];
+const UI_RESOURCE_URI = "ui://cli-provider-bridge/connect.html";
 
 /* ─────────────────────────── backends ─────────────────────────── */
 
@@ -288,6 +290,67 @@ export function createBridgeServer(options) {
 
 /* ─────────────────────────── MCP stdio ─────────────────────────── */
 
+function cliBinary(backendId) {
+  if (backendId === "agy") return process.env.CLI_BRIDGE_AGY_BIN || "agy";
+  if (backendId === "grok") return process.env.CLI_BRIDGE_GROK_BIN || "grok";
+  return "";
+}
+
+function runCliOnce(bin, args, timeoutMs = 30_000) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    } catch (error) {
+      resolve({ code: -1, output: String(error?.message ?? error) });
+      return;
+    }
+    let output = "";
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    const timer = setTimeout(() => child.kill(), timeoutMs);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ code: -1, output: String(error?.message ?? error) });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code, output: output.trim().slice(0, 400) });
+    });
+  });
+}
+
+/** Start `<cli> login` (opens the browser) without waiting for it to finish. */
+function startLogin(backends, backendId) {
+  if (!backendOf(backends, backendId)) return { ok: false, error: `Unknown backend: ${backendId}` };
+  const bin = cliBinary(backendId);
+  if (!bin) return { ok: false, error: `Sign-in for "${backendId}" is not supported from here — run its CLI login directly.` };
+  try {
+    const child = spawn(bin, ["login"], { detached: true, stdio: "ignore", windowsHide: false });
+    child.on("error", () => {});
+    child.unref();
+    return { ok: true, started: true, backend: backendId, message: `Started ${bin} login — complete the sign-in in the browser.` };
+  } catch (error) {
+    return { ok: false, error: String(error?.message ?? error) };
+  }
+}
+
+/** Run `<cli> logout` and report the resulting sign-in state. */
+async function runLogout(backends, backendId) {
+  const backend = backendOf(backends, backendId);
+  if (!backend) return { ok: false, error: `Unknown backend: ${backendId}` };
+  const bin = cliBinary(backendId);
+  if (!bin) return { ok: false, error: `Sign-out for "${backendId}" is not supported from here — run its CLI logout directly.` };
+  const result = await runCliOnce(bin, ["logout"]);
+  let signedIn;
+  try {
+    signedIn = (await backend.probe?.())?.signedIn === true;
+  } catch {
+    signedIn = undefined;
+  }
+  return { ok: result.code === 0, backend: backendId, exitCode: result.code, signedIn, output: result.output };
+}
+
 export function startMcpStdio(backends) {
   const tools = [
     {
@@ -299,6 +362,18 @@ export function startMcpStdio(backends) {
       name: "bridge_models",
       description: "List models exposed by the cli-provider-bridge, per backend.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "bridge_login",
+      description: "Open the browser sign-in for a backend CLI (agy = Google/Antigravity, grok = Grok). Returns immediately; poll bridge_status for completion.",
+      inputSchema: { type: "object", properties: { backend: { type: "string", enum: ["grok", "agy"] } }, required: ["backend"], additionalProperties: false },
+      _meta: { ui: { visibility: ["model", "app"] } },
+    },
+    {
+      name: "bridge_logout",
+      description: "Sign out of a backend CLI and clear its saved credentials (agy = Google/Antigravity, grok = Grok).",
+      inputSchema: { type: "object", properties: { backend: { type: "string", enum: ["grok", "agy"] } }, required: ["backend"], additionalProperties: false },
+      _meta: { ui: { visibility: ["model", "app"] } },
     },
   ];
 
@@ -321,11 +396,29 @@ export function startMcpStdio(backends) {
       if (method === "initialize") {
         reply(id, {
           protocolVersion: params?.protocolVersion ?? "2024-11-05",
-          capabilities: { tools: {} },
+          capabilities: { tools: {}, resources: {} },
           serverInfo: { name: "cli-provider-bridge", version: VERSION },
         });
       } else if (method === "ping") {
         reply(id, {});
+      } else if (method === "resources/list") {
+        reply(id, {
+          resources: [
+            {
+              uri: UI_RESOURCE_URI,
+              name: "Connect AI accounts",
+              description: "Sign in to Google (Antigravity) or Grok for cli-provider-bridge",
+              mimeType: "text/html;profile=mcp-app",
+            },
+          ],
+        });
+      } else if (method === "resources/read") {
+        if (params?.uri !== UI_RESOURCE_URI) {
+          fail(id, -32602, `Unknown resource: ${String(params?.uri)}`);
+        } else {
+          const html = readFileSync(new URL("./ui/connect.html", import.meta.url), "utf8");
+          reply(id, { contents: [{ uri: UI_RESOURCE_URI, mimeType: "text/html;profile=mcp-app", text: html }] });
+        }
       } else if (method === "tools/list") {
         reply(id, { tools });
       } else if (method === "tools/call") {
@@ -342,6 +435,10 @@ export function startMcpStdio(backends) {
             }
           }
           reply(id, textResult(out));
+        } else if (name === "bridge_login") {
+          reply(id, textResult(startLogin(backends, String(params?.arguments?.backend ?? ""))));
+        } else if (name === "bridge_logout") {
+          reply(id, textResult(await runLogout(backends, String(params?.arguments?.backend ?? ""))));
         } else {
           fail(id, -32602, `Unknown tool: ${String(name)}`);
         }

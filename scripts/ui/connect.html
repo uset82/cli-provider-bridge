@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect AI accounts</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#1a1a1a; --muted:#6b7280; --card:#f6f7f9; --border:#e5e7eb; --accent:#2563eb; --ok:#15803d; --bad:#b91c1c; }
+  html[data-theme="dark"] { --bg:#111214; --fg:#f3f4f6; --muted:#9ca3af; --card:#1b1d21; --border:#2a2d33; --accent:#60a5fa; --ok:#4ade80; --bad:#f87171; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; padding:16px; }
+  h1 { font-size:16px; margin:0 0 4px; }
+  p.sub { margin:0 0 16px; color:var(--muted); font-size:12px; }
+  .row { border:1px solid var(--border); background:var(--card); border-radius:10px; padding:12px; margin-bottom:10px; display:flex; align-items:center; gap:12px; }
+  .grow { flex:1; min-width:0; }
+  .name { font-weight:600; }
+  .state { font-size:12px; color:var(--muted); word-break:break-word; }
+  .state.ok { color:var(--ok); }
+  .state.bad { color:var(--bad); }
+  button { border:1px solid var(--border); background:var(--bg); color:var(--fg); border-radius:8px; padding:6px 10px; font:inherit; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:12px; font-size:12px; color:var(--muted); white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Connect AI accounts</h1>
+<p class="sub">Sign in once with your Google (Antigravity) or Grok account. The bridge then serves those models to ZCode without API keys.</p>
+<div id="rows"></div>
+<div class="msg" id="msg"></div>
+<script>
+(async () => {
+  const z = window.zcode;
+  const rowsEl = document.getElementById("rows");
+  const msgEl = document.getElementById("msg");
+  if (!z) { msgEl.textContent = "Host bridge unavailable — open this panel from ZCode."; return; }
+  await z.ready();
+  let busy = false;
+  const setMsg = (text) => { msgEl.textContent = text || ""; };
+  const parseText = (res) => {
+    try {
+      const text = res && res.content && res.content.find && res.content.find((c) => c.type === "text")?.text;
+      return text ? JSON.parse(text) : null;
+    } catch { return null; }
+  };
+  async function call(name, args) {
+    const res = await z.callTool(name, args || {});
+    if (res && res.isError) throw new Error(res.content?.[0]?.text || "tool error");
+    return res;
+  }
+  const LABEL = { grok: "Grok account", agy: "Google account (Gemini / Antigravity)" };
+  async function refresh() {
+    const st = parseText(await call("bridge_status"));
+    if (!st) return;
+    const list = (st.backends || []).filter((b) => b.id === "grok" || b.id === "agy");
+    rowsEl.replaceChildren();
+    for (const b of list) {
+      const row = document.createElement("div"); row.className = "row";
+      const grow = document.createElement("div"); grow.className = "grow";
+      const name = document.createElement("div"); name.className = "name"; name.textContent = LABEL[b.id] || b.label || b.id;
+      const state = document.createElement("div");
+      state.className = "state " + (b.signedIn ? "ok" : "bad");
+      state.textContent = b.signedIn ? "Signed in" + (b.detail ? " — " + b.detail : "") : "Not signed in";
+      grow.append(name, state); row.append(grow);
+      const btn = document.createElement("button");
+      btn.disabled = busy;
+      if (b.signedIn) { btn.textContent = "Sign out"; btn.onclick = () => doLogout(b.id); }
+      else { btn.textContent = b.id === "agy" ? "Sign in with Google" : "Sign in with Grok"; btn.className = "primary"; btn.onclick = () => doLogin(b.id); }
+      row.append(btn);
+      rowsEl.append(row);
+    }
+  }
+  async function doLogin(backend) {
+    if (busy) return; busy = true; setMsg("Opening the browser sign-in…"); await refresh();
+    try {
+      await call("bridge_login", { backend });
+      setMsg("Complete the sign-in in the browser window. This page updates automatically.");
+      const t0 = Date.now();
+      while (Date.now() - t0 < 180000) {
+        await new Promise((r) => setTimeout(r, 2500));
+        const st = parseText(await call("bridge_status"));
+        const b = st && (st.backends || []).find((x) => x.id === backend);
+        if (b && b.signedIn) { setMsg("Signed in."); break; }
+      }
+    } catch (e) { setMsg(String(e.message || e)); }
+    busy = false; await refresh();
+  }
+  async function doLogout(backend) {
+    if (busy) return; busy = true; setMsg("Signing out…"); await refresh();
+    try { await call("bridge_logout", { backend }); setMsg("Signed out."); } catch (e) { setMsg(String(e.message || e)); }
+    busy = false; await refresh();
+  }
+  await refresh();
+  setInterval(() => { if (!busy) refresh().catch(() => {}); }, 10000);
+})();
+</script>
+</body>
+</html>

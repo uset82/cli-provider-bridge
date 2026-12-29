@@ -71,3 +71,21 @@ it returns text only.
 
 `node --test` runs the unit tests (no network). `node scripts/bridge.mjs --no-mcp --port=21434`
 runs the bridge standalone for curl smoke tests.
+
+## Connect AI accounts (UI surface)
+
+The plugin ships a UI surface `connect` (`ui://cli-provider-bridge/connect.html`):
+**Side-pane → + (open tab) → Plugins → Connect AI accounts**. It lists the Grok and
+Google (Antigravity) accounts and shows the signed-in state; buttons:
+
+- **Sign in with Google** → runs `agy login` (opens the browser) and polls `bridge_status` until signed in.
+- **Sign in with Grok** → runs `grok login`.
+- **Sign out** → runs `agy logout` / `grok logout`.
+
+MCP tools backing it (also callable by the model): `bridge_login {backend: "agy"|"grok"}`,
+`bridge_logout {backend: "agy"|"grok"}`, `bridge_status`, `bridge_models`.
+The page uses the host `window.zcode` page API (`ready()`, `callTool`).
+
+Note: signing in/out only changes what the CLI can call — the `cli-bridge-*` provider
+entries stay in ZCode's model settings; re-run `node scripts/register-provider.mjs`
+to add a provider for a newly signed-in backend.

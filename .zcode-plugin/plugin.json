@@ -6,6 +6,21 @@
     "name": "Carlos Carpio"
   },
   "mcpServers": "./.mcp.json",
+  "ui": {
+    "surfaces": [
+      {
+        "id": "connect",
+        "title": {
+          "en-US": "Connect AI accounts",
+          "en": "Connect AI accounts",
+          "zh-CN": "连接 AI 账号"
+        },
+        "server": "cli-provider-bridge",
+        "resourceUri": "ui://cli-provider-bridge/connect.html",
+        "availability": "session"
+      }
+    ]
+  },
   "userConfig": {
     "port": {
       "type": "number",
