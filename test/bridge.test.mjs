@@ -130,3 +130,53 @@ test("unknown backend and unknown path return 404 error JSON", async () => {
     assert.equal(res2.status, 404);
   });
 });
+
+test("client abort aborts the backend run", async () => {
+  let aborted = false;
+  const slowBackend = {
+    id: "slow",
+    label: "Slow",
+    async probe() {
+      return { signedIn: true };
+    },
+    async models() {
+      return [];
+    },
+    run({ signal }) {
+      return new Promise((resolve) => {
+        if (signal?.aborted) {
+          aborted = true;
+          resolve({ text: "" });
+          return;
+        }
+        signal?.addEventListener(
+          "abort",
+          () => {
+            aborted = true;
+            resolve({ text: "" });
+          },
+          { once: true },
+        );
+      });
+    },
+  };
+  const server = createBridgeServer({ backends: [slowBackend], port: 0, cwd: process.cwd() });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const ac = new AbortController();
+    const pending = fetch(`http://127.0.0.1:${port}/slow/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+      signal: ac.signal,
+    }).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    ac.abort();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(aborted, true, "backend AbortSignal should fire when the client disconnects");
+    await pending;
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

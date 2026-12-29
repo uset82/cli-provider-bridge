@@ -216,7 +216,9 @@ export function createBridgeServer(options) {
       log(`chat ${backend.id}/${model} stream=${wantsStream}`);
 
       const controller = new AbortController();
-      req.on("close", () => {
+      // Node 22 fires `req` close as soon as the request body is complete (before run starts).
+      // Only a prematurely closed RESPONSE means the client gave up mid-run.
+      res.on("close", () => {
         if (!res.writableEnded) controller.abort();
       });
 
