@@ -7,6 +7,7 @@
 import { spawn } from "node:child_process";
 
 const ID = "grok";
+const WAITING_LINE = /^grok:\s+still waiting for Grok's background service/i;
 
 function command(extraArgs) {
   const fake = process.env.CLI_BRIDGE_GROK_FAKE;
@@ -65,7 +66,7 @@ async function probe() {
     const out = `${result.stdout}\n${result.stderr}`.trim();
     const match = /logged in as\s+(\S+)/i.exec(out);
     if (result.code === 0 && match) return { signedIn: true, detail: match[1] };
-    return { signedIn: false, detail: out.split("\n").filter(Boolean).slice(-1)[0] || `grok whoami exited ${result.code}` };
+    return { signedIn: false, detail: usefulError(result.stdout, result.stderr, result.code) };
   } catch (error) {
     return { signedIn: false, detail: String(error?.message ?? error) };
   }
@@ -93,6 +94,13 @@ async function models() {
 }
 
 async function run({ prompt, model, cwd, signal, onDelta }) {
+  if (signal?.aborted) throw new Error("grok CLI aborted");
+  const auth = await probe();
+  if (signal?.aborted) throw new Error("grok CLI aborted");
+  if (!auth.signedIn) {
+    throw new Error(`grok CLI is not signed in${auth.detail ? `: ${auth.detail}` : ". Run grok login."}`);
+  }
+
   const streaming = typeof onDelta === "function";
   const args = [
     "-p",
@@ -108,17 +116,16 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
 
   if (!streaming) {
     const result = await runCli(args, { cwd, signal, timeoutMs: 15 * 60_000 });
+    if (signal?.aborted) throw new Error("grok CLI aborted");
     if (result.timedOut) throw new Error("grok CLI timed out");
-    if (result.code !== 0) {
-      throw new Error(firstLine(result.stderr || result.stdout) || `grok CLI exited with code ${result.code}`);
+    const data = parseJson(result.stdout);
+    if (result.code !== 0 || data?.type === "error" || data?.is_error) {
+      throw new Error(cliFailure(result.stdout, result.stderr, result.code, data));
     }
-    let data;
-    try {
-      data = JSON.parse(result.stdout);
-    } catch {
-      throw new Error(`grok CLI returned invalid JSON: ${result.stdout.slice(0, 200)}`);
+    if (!data) {
+      throw new Error(`grok CLI returned invalid JSON: ${String(result.stdout ?? "").slice(0, 200)}`);
     }
-    return { text: String(data.text ?? ""), usage: data.usage };
+    return { text: String(data.text ?? data.result ?? ""), usage: data.usage };
   }
 
   return await new Promise((resolve, reject) => {
@@ -139,6 +146,7 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
     let text = "";
     let usage;
     let stderr = "";
+    let streamError = "";
     let settled = false;
     const finish = (fn, value) => {
       if (settled) return;
@@ -167,6 +175,8 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
       if (event.type === "text" && typeof event.data === "string") {
         text += event.data;
         onDelta(event.data);
+      } else if (event.type === "error") {
+        streamError = String(event.message ?? event.error ?? "grok CLI error");
       } else if (event.type === "end") {
         if (event.usage) usage = event.usage;
       } else if (event.usage) {
@@ -193,8 +203,16 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
     });
     child.on("close", (code) => {
       if (buffer.trim()) handleLine(buffer);
+      if (signal?.aborted) {
+        finish(reject, new Error("grok CLI aborted"));
+        return;
+      }
+      if (streamError) {
+        finish(reject, new Error(streamError));
+        return;
+      }
       if (code !== 0 && !text) {
-        finish(reject, new Error(firstLine(stderr) || `grok CLI exited with code ${code}`));
+        finish(reject, new Error(cliFailure("", stderr, code)));
         return;
       }
       finish(resolve, { text, usage });
@@ -202,8 +220,39 @@ async function run({ prompt, model, cwd, signal, onDelta }) {
   });
 }
 
-function firstLine(value) {
-  return String(value ?? "").trim().split("\n").find((line) => line.trim().length > 0)?.trim().slice(0, 500) ?? "";
+function parseJson(stdout) {
+  const text = String(stdout ?? "").trim();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    const start = text.indexOf("{");
+    if (start < 0) return null;
+    try {
+      return JSON.parse(text.slice(start));
+    } catch {
+      return null;
+    }
+  }
+}
+
+function cliFailure(stdout, stderr, code, parsed = parseJson(stdout)) {
+  if (parsed && (parsed.type === "error" || parsed.is_error) && parsed.message) {
+    return String(parsed.message).slice(0, 500);
+  }
+  return usefulError(stdout, stderr, code);
+}
+
+function usefulError(stdout, stderr, code) {
+  const lines = `${stderr ?? ""}\n${stdout ?? ""}`
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !WAITING_LINE.test(line));
+  const preferred =
+    lines.find((line) => /^error:/i.test(line) || /not signed in|not logged in|login/i.test(line)) ||
+    lines.find((line) => !line.startsWith("{")) ||
+    lines[0];
+  return (preferred || `grok CLI exited with code ${code}`).slice(0, 500);
 }
 
 export default { id: ID, label: "Grok", probe, models, run };
