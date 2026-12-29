@@ -2,30 +2,72 @@
 
 Use **Grok** and **Gemini** in ZCode by signing in with the existing agent CLIs —
 no API keys. The plugin runs a local OpenAI-compatible bridge in front of
-signed-in CLIs (`grok`, `agy`/Antigravity, and optionally `claude`, `codex`,
-`cursor-agent`, `kiro-cli`, `qwen`, `kilo`).
+signed-in CLIs (`grok`, `agy`/Antigravity, and optionally extra headless CLIs).
 
-> Status: scaffold. Implementation tracked in `taskplan.md`.
+## How it works
 
-## Files
-- `.zcode-plugin/plugin.json` — ZCode plugin manifest (`mcpServers: "./.mcp.json"`).
-- `.mcp.json` — MCP stdio server (`scripts/bridge.mjs`), `CLI_BRIDGE_PORT` from `userConfig.port`.
-- `scripts/bridge.mjs` — HTTP bridge + MCP stdio (built by zcode).
-- `scripts/backends/*.mjs` — one adapter per CLI (contract in `scripts/backends/contract.md`).
-- `scripts/register-provider.mjs` — adds custom provider entries to
-  `~/.zcode/v2/provider_config.json` (backup + `--dry-run`).
-- `marketplace.json` (in the parent `plugins/` dir) — local dev marketplace.
+```
+ZCode custom provider  →  http://127.0.0.1:21434/<backend>/v1  →  bridge.mjs  →  signed-in CLI
+                                                                     ├─ grok  -p …  (Grok CLI / cursor.com login)
+                                                                     └─ agy   -p …  (Antigravity CLI / Google login)
+```
 
-## Install (after implementation)
-1. ZCode → Plugin Marketplace → **Add → Add Plugin Marketplace** → `C:\Users\carlos\.zcode\plugins`.
-2. Personal → **CLI Provider Bridge** → Install.
-3. Start a task (plugin MCP/bridge starts with the session), then run
-   `node scripts/register-provider.mjs` (or add the custom provider in Settings →
-   Model settings: Base URL `http://127.0.0.1:21434/<backend>/v1`, API format
-   OpenAI Chat Completions, API key `cli-bridge`).
-4. Pick `cli-bridge-grok` / `cli-bridge-gemini` models in the model selector.
+- `.zcode-plugin/plugin.json` — plugin manifest (`mcpServers: "./.mcp.json"`, `userConfig.port`).
+- `.mcp.json` — MCP stdio server: `node ${CLAUDE_PLUGIN_ROOT}/scripts/bridge.mjs` with
+  `CLI_BRIDGE_PORT=${user_config.port}`. The same process also serves the HTTP bridge.
+- `scripts/bridge.mjs` — HTTP (`/health`, `/<backend>/v1/models`,
+  `/<backend>/v1/chat/completions` stream + non-stream) and MCP tools
+  `bridge_status`, `bridge_models`.
+- `scripts/backends/` — `grok.mjs`, `agy.mjs`; `generic.mjs` + `registry.mjs` read
+  `scripts/backends/backends.json` (`[]` by default) for extra CLI specs.
+- `scripts/register-provider.mjs` — writes the ZCode provider entries (atomic write,
+  `.bak-*` backup, `--dry-run`), only for backends whose `probe()` says signed in.
+- `test/` — `node --test` unit tests (fake CLIs, fake HTTP backends).
+
+## Setup
+
+1. Sign in once (already the case here):
+   - `grok whoami` → `Logged in as …`
+   - `agy models` → lists Gemini models
+2. Add the local marketplace: ZCode → **Plugin Marketplace → Add → Add Plugin Marketplace** →
+   `C:\Users\carlos\.zcode\plugins` → **Personal → CLI Provider Bridge → Install**.
+   (Alternative without marketplace: add `plugins.dirs: ["C:/Users/carlos/.zcode/plugins/cli-provider-bridge"]`
+   to `~/.zcode/cli/config.json`.)
+3. Start a task (plugin MCP starts the bridge) — or run it manually for testing:
+   `node scripts/bridge.mjs --no-mcp --port=21434`.
+4. Register the providers:
+   `node scripts/register-provider.mjs` (then `--dry-run` to preview).
+   It adds providers `cli-bridge-grok` (59 models) and `cli-bridge-gemini`
+   (23 models) to `~/.zcode/v2/provider_config.json`; ZCode polls that file
+   every ~1 s and hot-reloads. Manual alternative in Settings → Model settings:
+   Base URL `http://127.0.0.1:21434/grok/v1` (or `/agy/v1`), API format
+   **OpenAI Chat Completions**, API key `cli-bridge`, then add model ids.
+5. In the model selector pick `cli-bridge-grok/grok-4.7` or
+   `cli-bridge-gemini/gemini-4-neon-high`.
+
+## Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/health` | `{ok, bridge:"cli-provider-bridge", backends:[{id,label,signedIn}]}` |
+| GET | `/<backend>/v1/models` | OpenAI model list |
+| POST | `/<backend>/v1/chat/completions` | OpenAI Chat Completions (SSE stream + usage chunk + `[DONE]`, or non-stream JSON) |
+
+`<backend>` is `grok`, `agy` or an id from `scripts/backends/backends.json`.
+The bridge ignores `tools`, `max_completion_tokens` and reasoning fields ZCode sends;
+it returns text only.
 
 ## Limits
-- Headless CLI is an agent: it runs its own tools in `cwd`; the bridge ignores
-  ZCode's `tools` array and returns text (same "CLI owns tools" model as AFK Pilot).
-- No API keys: reuses `grok login` / `agy login` sign-in state.
+
+- The headless CLI is an agent itself: it runs its own tools in `--cwd`; ZCode's
+  `tools` array is ignored and no tool-call events are streamed (same "CLI owns
+  tools" model as AFK Pilot / `grok-build-vscode`).
+- No API keys: sign-in state lives in the CLIs' own stores (`grok login`, `agy login`).
+- Long tasks: each request spawns one CLI process with a 15 min timeout; aborting
+  the ZCode request kills it.
+- `backends.json` extra CLI specs are unverified — probe first.
+
+## Dev
+
+`node --test` runs the unit tests (no network). `node scripts/bridge.mjs --no-mcp --port=21434`
+runs the bridge standalone for curl smoke tests.

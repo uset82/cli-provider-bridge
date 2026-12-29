@@ -5,7 +5,7 @@
   "type": "module",
   "description": "ZCode plugin: local OpenAI-compatible bridge that serves models from signed-in agent CLIs (grok, agy/Antigravity, ...) without API keys.",
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test",
     "start": "node scripts/bridge.mjs --no-mcp"
   }
 }
