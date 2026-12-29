@@ -10,7 +10,7 @@ const bridgePath = path.resolve(here, "../scripts/bridge.mjs");
 function startMcp() {
   const child = spawn(process.execPath, [bridgePath, "--mcp-only"], {
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env },
+    env: { ...process.env, CLI_BRIDGE_NO_AUTO_REGISTER: "1" },
     windowsHide: true,
   });
   let buffer = "";
@@ -60,7 +60,7 @@ test("MCP exposes the connect UI resource and login/logout tools", async () => {
 
     const tools = await mcp.request("tools/list", {});
     const names = tools.result.tools.map((t) => t.name);
-    for (const name of ["bridge_status", "bridge_models", "bridge_login", "bridge_logout"]) {
+    for (const name of ["bridge_status", "bridge_models", "bridge_register", "bridge_login", "bridge_logout"]) {
       assert.ok(names.includes(name), `missing tool ${name}`);
     }
     const login = tools.result.tools.find((t) => t.name === "bridge_login");

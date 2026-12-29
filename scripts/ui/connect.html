@@ -26,6 +26,9 @@
 <h1>Connect AI accounts</h1>
 <p class="sub">Sign in once with your Google (Antigravity) or Grok account. The bridge then serves those models to ZCode without API keys.</p>
 <div id="rows"></div>
+<div style="margin-top:12px;display:flex;gap:8px;align-items:center;">
+  <button id="syncBtn" type="button">Sync models to ZCode</button>
+</div>
 <div class="msg" id="msg"></div>
 <script>
 (async () => {
@@ -79,7 +82,12 @@
         await new Promise((r) => setTimeout(r, 2500));
         const st = parseText(await call("bridge_status"));
         const b = st && (st.backends || []).find((x) => x.id === backend);
-        if (b && b.signedIn) { setMsg("Signed in."); break; }
+        if (b && b.signedIn) {
+          const reg = parseText(await call("bridge_register").catch(() => null));
+          const count = reg && Array.isArray(reg.registered) ? reg.registered.reduce((n, r) => n + (r.models?.length || 0), 0) : 0;
+          setMsg(count ? `Signed in and synced ${count} models to ZCode.` : "Signed in.");
+          break;
+        }
       }
     } catch (e) { setMsg(String(e.message || e)); }
     busy = false; await refresh();
@@ -88,6 +96,23 @@
     if (busy) return; busy = true; setMsg("Signing out…"); await refresh();
     try { await call("bridge_logout", { backend }); setMsg("Signed out."); } catch (e) { setMsg(String(e.message || e)); }
     busy = false; await refresh();
+  }
+  const syncBtn = document.getElementById("syncBtn");
+  if (syncBtn) {
+    syncBtn.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      setMsg("Syncing signed-in models to ZCode…");
+      try {
+        const reg = parseText(await call("bridge_register"));
+        const names = (reg?.registered || []).map((r) => `${r.providerId} (${r.models.length})`).join(", ");
+        setMsg(names ? `Synced: ${names}` : "No signed-in backends with models found yet.");
+      } catch (e) {
+        setMsg(String(e.message || e));
+      }
+      busy = false;
+      await refresh();
+    };
   }
   await refresh();
   setInterval(() => { if (!busy) refresh().catch(() => {}); }, 10000);

@@ -1,11 +1,20 @@
 {
   "name": "cli-provider-bridge",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "type": "module",
   "description": "ZCode plugin: local OpenAI-compatible bridge that serves models from signed-in agent CLIs (grok, agy/Antigravity, ...) without API keys.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/uset82/cli-provider-bridge.git"
+  },
+  "homepage": "https://github.com/uset82/cli-provider-bridge",
+  "bin": {
+    "cli-provider-bridge": "./scripts/install.mjs"
+  },
   "scripts": {
     "test": "node --test",
-    "start": "node scripts/bridge.mjs --no-mcp"
+    "start": "node scripts/bridge.mjs --no-mcp",
+    "install-plugin": "node scripts/install.mjs"
   }
 }

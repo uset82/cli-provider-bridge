@@ -1,0 +1,33 @@
+{
+  "name": "cli-provider-bridge",
+  "description": "Use signed-in agent CLIs (Grok, Antigravity/Gemini, Claude, Codex, ...) as ZCode models without API keys.",
+  "owner": {
+    "name": "Carlos Carpio",
+    "url": "https://github.com/uset82"
+  },
+  "featured": [
+    "cli-provider-bridge"
+  ],
+  "plugins": [
+    {
+      "name": "cli-provider-bridge",
+      "displayName": "CLI Provider Bridge",
+      "version": "0.1.0",
+      "description": "Local OpenAI-compatible bridge that lets ZCode use signed-in agent CLIs (Grok, Antigravity/Gemini, ...) as models without API keys.",
+      "category": "developer-tools",
+      "author": {
+        "name": "Carlos Carpio",
+        "url": "https://github.com/uset82"
+      },
+      "homepage": "https://github.com/uset82/cli-provider-bridge",
+      "source": {
+        "source": "github",
+        "repo": "uset82/cli-provider-bridge"
+      },
+      "examplePrompts": [
+        "Check bridge_status and list my signed-in CLI models",
+        "Sync my signed-in Grok and Gemini models to ZCode"
+      ]
+    }
+  ]
+}

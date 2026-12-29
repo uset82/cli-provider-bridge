@@ -146,62 +146,96 @@ function writeAtomic(configPath, data) {
   }
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const backends = await loadBackends();
-  const wanted = args.only.length ? backends.filter((b) => args.only.includes(b.id)) : backends;
+export async function syncProviders(options = {}) {
+  const port = Number(options.port) || Number(process.env.CLI_BRIDGE_PORT) || DEFAULT_PORT;
+  const dryRun = options.dryRun === true;
+  const only = Array.isArray(options.only) ? options.only : [];
+  const configPath = path.resolve(
+    options.configPath ||
+      process.env.ZCODE_PERSONAL_PROVIDER_CONFIG_FILE?.trim() ||
+      path.join(os.homedir(), ".zcode", "v2", "provider_config.json"),
+  );
+  const allBackends = options.backends ?? (await loadBackends());
+  const wanted = only.length ? allBackends.filter((b) => only.includes(b.id)) : allBackends;
+
+  const probed = await Promise.all(
+    wanted.map(async (backend) => {
+      let probeResult = { signedIn: false };
+      try {
+        probeResult = (await backend.probe?.()) ?? probeResult;
+      } catch {
+        probeResult = { signedIn: false };
+      }
+      if (!isAvailable(probeResult)) {
+        return { skipped: { id: backend.id, reason: probeResult?.detail ?? "not signed in" } };
+      }
+      let models = [];
+      try {
+        models = (await backend.models?.()) ?? [];
+      } catch {
+        models = [];
+      }
+      if (!models || models.length === 0) {
+        return { skipped: { id: backend.id, reason: "no models" } };
+      }
+      return { entry: { backend, models } };
+    }),
+  );
 
   const entries = [];
   const skipped = [];
-  for (const backend of wanted) {
-    let probeResult = { signedIn: false };
-    try {
-      probeResult = (await backend.probe?.()) ?? probeResult;
-    } catch {
-      probeResult = { signedIn: false };
-    }
-    if (!isAvailable(probeResult)) {
-      skipped.push({ id: backend.id, reason: probeResult?.detail ?? "not signed in" });
-      continue;
-    }
-    let models = [];
-    try {
-      models = (await backend.models?.()) ?? [];
-    } catch {
-      models = [];
-    }
-    if (!models || models.length === 0) {
-      skipped.push({ id: backend.id, reason: "no models" });
-      continue;
-    }
-    entries.push({ backend, models });
+  for (const item of probed) {
+    if (item.entry) entries.push(item.entry);
+    else if (item.skipped) skipped.push(item.skipped);
   }
 
-  const configPath = path.resolve(args.config);
+  const existed = fs.existsSync(configPath);
+  const beforeData = loadConfigFile(configPath);
+  const beforeSerialized = existed ? JSON.stringify(beforeData, null, 2) + "\n" : "";
   const data = loadConfigFile(configPath);
-  mergeProviderEntries(data, entries, args.port);
+  mergeProviderEntries(data, entries, port);
+  const afterSerialized = JSON.stringify(data, null, 2) + "\n";
+  const changed = entries.length > 0 && afterSerialized !== beforeSerialized;
 
-  const summary = {
+  if (!dryRun && changed) {
+    writeAtomic(configPath, data);
+  }
+
+  return {
     configPath,
-    port: args.port,
+    port,
     registered: entries.map(({ backend, models }) => ({
       providerId: providerIdentity(backend).providerId,
       backend: backend.id,
-      baseUrl: `http://127.0.0.1:${args.port}/${backend.id}/v1`,
+      baseUrl: `http://127.0.0.1:${port}/${backend.id}/v1`,
       models: models.map((m) => (typeof m === "string" ? m : m?.id)),
     })),
     skipped,
-    dryRun: args.dryRun,
+    dryRun,
+    updated: !dryRun && changed,
   };
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const summary = await syncProviders({
+    port: args.port,
+    configPath: args.config,
+    only: args.only,
+    dryRun: args.dryRun,
+  });
   console.log(JSON.stringify(summary, null, 2));
   if (args.dryRun) return;
-  if (entries.length === 0) {
+  if (summary.registered.length === 0) {
     console.error("No signed-in backends with models — nothing to write.");
     process.exitCode = 1;
     return;
   }
-  writeAtomic(configPath, data);
-  console.log(`Updated ${configPath} (ZCode polls it every ~1s; provider appears in model settings).`);
+  if (summary.updated) {
+    console.log(`Updated ${summary.configPath} (ZCode polls it every ~1s; provider appears in model settings).`);
+  } else {
+    console.log(`No changes needed in ${summary.configPath} (providers already up to date).`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {

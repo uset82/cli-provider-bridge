@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeProviderEntries } from "../scripts/register-provider.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { mergeProviderEntries, syncProviders } from "../scripts/register-provider.mjs";
 
 function emptyData() {
   return {
@@ -67,4 +70,32 @@ test("mergeProviderEntries gives other CLIs their own provider id", () => {
   const rule = data.config.providerConfigRules.providerRules[0];
   assert.equal(rule.providerId, "cli-bridge-claude");
   assert.match(rule.providerName, /Claude Code/);
+});
+
+test("syncProviders writes config once and skips redundant backup when unchanged", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cli-bridge-reg-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const configPath = path.join(dir, "provider_config.json");
+  const fakeBackends = [
+    {
+      id: "agy",
+      label: "Antigravity",
+      async probe() {
+        return { signedIn: true, detail: "1 models" };
+      },
+      async models() {
+        return [{ id: "gemini-4-neon-high" }];
+      },
+    },
+  ];
+
+  const first = await syncProviders({ backends: fakeBackends, port: 21434, configPath });
+  assert.equal(first.updated, true);
+  assert.equal(first.registered.length, 1);
+  assert.equal(fs.existsSync(configPath), true);
+
+  const second = await syncProviders({ backends: fakeBackends, port: 21434, configPath });
+  assert.equal(second.updated, false);
+  const backups = fs.readdirSync(dir).filter((name) => name.includes(".bak-"));
+  assert.equal(backups.length, 0);
 });

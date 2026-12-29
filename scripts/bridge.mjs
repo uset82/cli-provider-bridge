@@ -351,7 +351,8 @@ async function runLogout(backends, backendId) {
   return { ok: result.code === 0, backend: backendId, exitCode: result.code, signedIn, output: result.output };
 }
 
-export function startMcpStdio(backends) {
+export function startMcpStdio(backends, options = {}) {
+  const port = Number(options.port) || Number(process.env.CLI_BRIDGE_PORT) || DEFAULT_PORT;
   const tools = [
     {
       name: "bridge_status",
@@ -362,6 +363,12 @@ export function startMcpStdio(backends) {
       name: "bridge_models",
       description: "List models exposed by the cli-provider-bridge, per backend.",
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "bridge_register",
+      description: "Sync signed-in CLI models (Grok, Antigravity/Gemini, ...) into ZCode's provider_config.json so they appear in the ZCode model selector immediately.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+      _meta: { ui: { visibility: ["model", "app"] } },
     },
     {
       name: "bridge_login",
@@ -435,6 +442,9 @@ export function startMcpStdio(backends) {
             }
           }
           reply(id, textResult(out));
+        } else if (name === "bridge_register") {
+          const { syncProviders } = await import(new URL("./register-provider.mjs", import.meta.url));
+          reply(id, textResult({ ok: true, ...(await syncProviders({ backends, port })) }));
         } else if (name === "bridge_login") {
           reply(id, textResult(startLogin(backends, String(params?.arguments?.backend ?? ""))));
         } else if (name === "bridge_logout") {
@@ -490,7 +500,21 @@ export async function startBridge(argv = process.argv.slice(2)) {
     });
     console.error(`[cli-provider-bridge] HTTP on http://127.0.0.1:${args.port} (backends: ${backends.map((b) => b.id).join(", ") || "none"})`);
   }
-  if (args.mcp) startMcpStdio(backends);
+  if (args.mcp) startMcpStdio(backends, { port: args.port });
+  if (process.env.CLI_BRIDGE_NO_AUTO_REGISTER !== "1") {
+    import(new URL("./register-provider.mjs", import.meta.url))
+      .then(({ syncProviders }) => syncProviders({ backends, port: args.port }))
+      .then((res) => {
+        if (res.updated) {
+          console.error(
+            `[cli-provider-bridge] auto-registered ${res.registered.map((r) => r.providerId).join(", ")} in ${res.configPath}`,
+          );
+        }
+      })
+      .catch((error) => {
+        console.error(`[cli-provider-bridge] auto-register skipped: ${error?.message ?? error}`);
+      });
+  }
   return backends;
 }
 
