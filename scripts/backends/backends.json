@@ -1,1 +1,98 @@
-[]
+[
+  {
+    "id": "claude",
+    "label": "Claude Code",
+    "command": "claude",
+    "args": ["-p", "{prompt}", "--output-format", "json", "--model", "{model}"],
+    "probeArgs": ["auth", "status"],
+    "probeMatch": "\"loggedIn\"\\s*:\\s*true",
+    "models": [
+      { "id": "sonnet", "label": "Claude Sonnet" },
+      { "id": "opus", "label": "Claude Opus" },
+      { "id": "haiku", "label": "Claude Haiku" }
+    ],
+    "output": "json",
+    "textPath": "result",
+    "usagePath": "usage"
+  },
+  {
+    "id": "codex",
+    "label": "Codex CLI",
+    "command": "codex",
+    "args": ["exec", "--json", "--skip-git-repo-check", "-m", "{model}", "{prompt}"],
+    "probeArgs": ["login", "status"],
+    "probeMatch": "logged in",
+    "probeReject": "not logged in",
+    "models": [
+      { "id": "gpt-5.6", "label": "GPT-5.6" },
+      { "id": "gpt-5.1-codex-max", "label": "GPT-5.1 Codex Max" }
+    ],
+    "output": "ndjson",
+    "textEvents": [
+      { "where": { "type": "item.completed", "item.type": "agent_message" }, "path": "item.text" }
+    ],
+    "usageEvent": { "where": { "type": "turn.completed" }, "path": "usage" },
+    "errorEvents": [
+      { "where": { "type": "turn.failed" }, "path": "error.message" },
+      { "where": { "type": "error" }, "path": "message" }
+    ],
+    "join": "\n"
+  },
+  {
+    "id": "cursor-agent",
+    "label": "Cursor Agent",
+    "command": "cursor-agent",
+    "args": ["-p", "{prompt}", "--output-format", "json", "--model", "{model}"],
+    "probeArgs": ["status"],
+    "probeReject": "not logged in",
+    "models": [{ "id": "auto", "label": "Cursor Auto" }],
+    "output": "json",
+    "textPath": "result",
+    "usagePath": "usage"
+  },
+  {
+    "id": "kiro-cli",
+    "label": "Kiro CLI",
+    "command": "kiro-cli",
+    "args": ["chat", "--no-interactive", "--trust-all-tools", "{prompt}"],
+    "probeArgs": ["whoami"],
+    "probeReject": "not logged in",
+    "models": [{ "id": "default", "label": "Kiro (configured model)" }],
+    "output": "text"
+  },
+  {
+    "id": "qwen",
+    "label": "Qwen Code",
+    "command": "qwen",
+    "args": ["-p", "{prompt}", "-o", "json", "-m", "{model}"],
+    "probeArgs": ["--version"],
+    "probeMatch": "\\d+\\.\\d+",
+    "models": [
+      { "id": "coder-model", "label": "Qwen3 Coder Plus" },
+      { "id": "qwen3-coder-flash", "label": "Qwen3 Coder Flash" },
+      { "id": "qwen3-max", "label": "Qwen3 Max" }
+    ],
+    "output": "json",
+    "textPath": "result",
+    "usagePath": "usage"
+  },
+  {
+    "id": "kilo",
+    "label": "Kilo Code",
+    "command": "kilo",
+    "args": ["--auto", "--json", "-w", "{cwd}", "{prompt}"],
+    "probeArgs": ["--version"],
+    "probeMatch": "\\d+\\.\\d+",
+    "models": [{ "id": "default", "label": "Kilo (configured model)" }],
+    "output": "ndjson",
+    "textEvents": [
+      { "where": { "type": "ask", "ask": "completion_result" }, "path": "text" },
+      { "where": { "type": "say", "say": "text" }, "path": "text" }
+    ],
+    "errorEvents": [
+      { "where": { "type": "say", "say": "error" }, "path": "text" },
+      { "where": { "type": "ask", "ask": "api_req_failed" }, "path": "text" }
+    ],
+    "join": "\n"
+  }
+]
